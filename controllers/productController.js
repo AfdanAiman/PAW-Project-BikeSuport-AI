@@ -2,7 +2,12 @@ const ProductModel = require('../models/productModel');
 const { Op } = require('sequelize');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 
+const ALLOWED_CATEGORIES = ['Sparepart', 'Aksesoris', 'E-Bike'];
+const MAX_INT = 2147483647;
+const MAX_NAME_LENGTH = 150;
+const MAX_DESCRIPTION_LENGTH = 2000;
 
 // Konfigurasi Penyimpanan Multer untuk File Upload
 const storage = multer.diskStorage({
@@ -23,12 +28,69 @@ const formatRupiah = (number) => {
     }).format(number);
 };
 
+function sanitizeProductInput(body = {}) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const category = typeof body.category === 'string' ? body.category.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+
+    const rawPrice = body.price;
+    const isBlankPrice =
+        rawPrice === undefined ||
+        rawPrice === null ||
+        (typeof rawPrice === 'string' && rawPrice.trim() === '') ||
+        typeof rawPrice === 'boolean';
+
+    const parsedPrice = isBlankPrice ? NaN : Number(rawPrice);
+
+    return {
+        name,
+        price: parsedPrice,
+        category,
+        description
+    };
+}
+
+function validateProductInput({ name, price, category, description }) {
+    const errors = [];
+
+    if (!name) {
+        errors.push('Nama produk wajib diisi.');
+    } else if (name.length > MAX_NAME_LENGTH) {
+        errors.push(`Nama produk maksimal ${MAX_NAME_LENGTH} karakter.`);
+    }
+
+    if (!Number.isInteger(price) || price < 0) {
+        errors.push('Harga harus berupa bilangan bulat positif.');
+    } else if (price > MAX_INT) {
+        errors.push(`Nilai harga terlalu besar (maksimal ${MAX_INT}).`);
+    }
+
+    if (!category || !ALLOWED_CATEGORIES.includes(category)) {
+        errors.push(`Kategori tidak valid. Pilih salah satu: ${ALLOWED_CATEGORIES.join(', ')}.`);
+    }
+
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+        errors.push(`Deskripsi maksimal ${MAX_DESCRIPTION_LENGTH} karakter.`);
+    }
+
+    return errors;
+}
+
+function cleanupUploadedFile(file) {
+    if (!file || !file.path) return;
+    fs.unlink(file.path, (err) => {
+        if (err && err.code !== 'ENOENT') {
+            console.error('[Upload Cleanup] Gagal menghapus file sementara:', err.message);
+        }
+    });
+}
+
 class ProductController {
     // 1. Tampilkan Semua Produk + Fitur Pencarian (Search)
     static async index(req, res) {
         try {
             const searchQuery = req.query.search || '';
-            
+
             let condition = {};
             if (searchQuery) {
                 condition = {
@@ -80,22 +142,27 @@ class ProductController {
         upload.single('image'),
         async (req, res) => {
             try {
-                const { name, price, category, description } = req.body;
-                let imagePath = null;
+                const cleanInput = sanitizeProductInput(req.body);
+                const errors = validateProductInput(cleanInput);
 
-                if (req.file) {
-                    imagePath = `/uploads/${req.file.filename}`;
+                if (errors.length > 0) {
+                    cleanupUploadedFile(req.file);
+                    return res.status(400).send(`Validasi gagal: ${errors.join(' ')}`);
                 }
 
-                await ProductModel.create({ 
-                    name, 
-                    price, 
-                    category, 
-                    description, 
-                    image: imagePath 
+                const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+
+                await ProductModel.create({
+                    name: cleanInput.name,
+                    price: cleanInput.price,
+                    category: cleanInput.category,
+                    description: cleanInput.description || null,
+                    image: imagePath
                 });
+
                 res.redirect('/');
             } catch (error) {
+                cleanupUploadedFile(req.file);
                 res.status(500).send("Gagal menambah produk: " + error.message);
             }
         }
@@ -118,16 +185,30 @@ class ProductController {
 
     // 6. Proses Update Produk (Update) - Mendukung Upload Foto Baru
     static update = [
-        upload.single('image'), // Middleware multer untuk menangkap file input name="image"
+        upload.single('image'),
         async (req, res) => {
             try {
-                const { name, price, category, description } = req.body;
                 const product = await ProductModel.findByPk(req.params.id);
-                if (!product) return res.status(404).send('Produk tidak ditemukan');
+                if (!product) {
+                    cleanupUploadedFile(req.file);
+                    return res.status(404).send('Produk tidak ditemukan');
+                }
 
-                const updateData = { name, price, category, description };
+                const cleanInput = sanitizeProductInput(req.body);
+                const errors = validateProductInput(cleanInput);
 
-                // Jika admin mengunggah file foto baru, perbarui path gambarnya
+                if (errors.length > 0) {
+                    cleanupUploadedFile(req.file);
+                    return res.status(400).send(`Validasi gagal: ${errors.join(' ')}`);
+                }
+
+                const updateData = {
+                    name: cleanInput.name,
+                    price: cleanInput.price,
+                    category: cleanInput.category,
+                    description: cleanInput.description || null
+                };
+
                 if (req.file) {
                     updateData.image = `/uploads/${req.file.filename}`;
                 }
@@ -135,6 +216,7 @@ class ProductController {
                 await product.update(updateData);
                 res.redirect('/');
             } catch (error) {
+                cleanupUploadedFile(req.file);
                 res.status(500).send("Gagal memperbarui produk: " + error.message);
             }
         }
