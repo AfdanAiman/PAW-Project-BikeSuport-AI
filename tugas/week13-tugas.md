@@ -4,7 +4,7 @@
 
 - **Nama:** Afdan Aiman Saputra
 - **NIM:** 20240140202
-- **Tautan repositori:** [ISI_LINK_REPO_GITHUB_KAMU]
+- **Tautan repositori:** [https://github.com/AfdanAiman/PAW-Project-BikeSuport-AI]
 - **Tanggal pengujian:** 10 Desember 2026
 - **Provider yang dipakai:** Google Gemini (`gemini-3.5-flash-lite`)
 
