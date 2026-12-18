@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Aplikasi E-Commerce Katalog Sparepart Sepeda (PPAW Week 7)",
   "main": "app.js",
- "scripts": {
+  "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
     "test": "vitest run",
@@ -19,6 +19,7 @@
     "express": "^4.19.2",
     "express-session": "^1.19.0",
     "multer": "^2.5.0",
+    "node-telegram-bot-api": "^2.5.0",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
     "sequelize": "^6.37.8"

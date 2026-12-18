@@ -12,6 +12,7 @@ const storeStatus = require('./middlewares/storeStatus');
 const sequelize = require('./config/database');
 const ProductModel = require('./models/productModel');
 const OrderModel = require('./models/orderModel');
+const telegramService = require('./services/telegram.service');
 const { formatRupiah } = require('./utils/helpers');
 
 const app = express();
@@ -19,16 +20,13 @@ const PORT = process.env.PORT || config.port;
 
 app.locals.formatRupiah = formatRupiah;
 
-// Set View Engine EJS
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// Middleware Static & Parser
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Konfigurasi Session
 app.use(session({
   secret: process.env.SESSION_SECRET || 'bikesupport_secret_key',
   resave: false,
@@ -36,17 +34,14 @@ app.use(session({
   cookie: { maxAge: 24 * 60 * 60 * 1000 }
 }));
 
-// Middleware Global agar variabel isAdmin terbaca di semua file EJS
 app.use((req, res, next) => {
   res.locals.isAdmin = req.session.isAdmin || false;
   next();
 });
 
-// Pasang Middleware Logger & Store Status
 app.use(logger);
 app.use(storeStatus);
 
-// --- RUTE LOGIN & LOGOUT ADMIN ---
 app.get('/login', (req, res) => {
   if (req.session.isAdmin) return res.redirect('/');
   res.render('login', { title: 'Login Admin — BikeSupport', error: null });
@@ -73,16 +68,13 @@ app.get('/logout', (req, res) => {
   });
 });
 
-// --- DAFTARKAN SEMUA RUTE ---
 app.use('/', orderRoutes);
 app.use('/', storeRoutes);
 app.use('/', webRoutes);
 
-// Pasang Routes API
 app.use('/api/chat', chatRoutes);
 app.use('/api', apiRoutes);
 
-// Fungsi untuk memasukkan data awal jika tabel produk kosong
 async function seedInitialData() {
   const count = await ProductModel.count();
   if (count === 0) {
@@ -131,6 +123,7 @@ async function startServer() {
 
     app.listen(PORT, () => {
       console.log(`[Server] ${config.appName} sedang berjalan di http://localhost:${PORT}`);
+      telegramService.initTelegramBot();
     });
   } catch (err) {
     console.error('[Database] Gagal terhubung ke database:', err);
